@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autobot-report"
+version = "1.0.0"
+description = "Production-quality Discord bot for automated reports"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Minseo Choi", email = "rt.cms012@gmail.com"}]
+keywords = ["discord", "bot", "weather", "crypto", "news", "scheduler"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Topic :: Communications :: Chat",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+]
+dependencies = [
+    "discord.py>=2.3,<3",
+    "aiohttp>=3.8,<4",
+    "apscheduler>=3.10,<4",
+    "python-dotenv>=1.0,<2",
+    "requests>=2.31,<3",
+    "beautifulsoup4>=4.12,<5",
+    "openai>=1.0,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "pytest-asyncio>=0.21"]
+
+[project.scripts]
+autobot-report = "autobot_report.bot:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["autobot_report*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.9"
+strict = true
+warn_unused_ignores = true
+ignore_missing_imports = true
