@@ -1,232 +1,190 @@
 # autobot-report
 
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
-[![discord.py](https://img.shields.io/badge/discord.py-2.3%2B-7289da)](https://discordpy.readthedocs.io/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 
-> A production-quality Discord bot that delivers on-demand and recurring reports for weather, crypto prices, news, and article summaries.
+A Discord bot for on-demand and scheduled weather, cryptocurrency, news, and article-summary reports.
 
-**autobot-report** is a cog-based Discord bot built with [`discord.py`](https://discordpy.readthedocs.io/). It integrates with OpenWeatherMap, CoinGecko, NewsAPI, and OpenAI to provide useful real-time information, and it uses APScheduler to deliver recurring reports in Discord channels.
+## Overview
 
----
+`autobot-report` is a Python 3.9+ Discord bot built with `discord.py`. It provides slash commands for current weather, cryptocurrency market data, news headlines, URL summaries, recurring report schedules, and service status. Weather data comes from OpenWeatherMap, cryptocurrency data from CoinGecko, and news from NewsAPI. URL summaries use OpenAI when configured and fall back to a local extractive summary otherwise.
+
+Recurring schedules are managed by APScheduler, stored in SQLite, and restored when the bot starts.
 
 ## Features
 
-- **Weather reports** — current conditions for any city via OpenWeatherMap.
-- **Crypto prices** — real-time prices and 24h changes via CoinGecko (no API key required).
-- **News headlines** — top 5 articles for any topic via NewsAPI.
-- **Article summaries** — summarize any URL via OpenAI GPT-3.5, with a local heuristic fallback if no API key is configured.
-- **Recurring scheduled reports** — schedule daily or weekly reports per channel, persisted in SQLite.
-- **Health status** — check bot uptime, latency, guild count, and upstream API status.
-- **Hybrid commands** — most commands work as both slash commands (`/`) and prefix commands (`!`).
-- **Production-ready** — structured logging, graceful shutdown, Docker support, health checks, and 33 unit tests.
-
----
+- Current weather by city, including temperature, conditions, humidity, and wind speed
+- Cryptocurrency prices, market capitalization, and 24-hour price changes from CoinGecko
+- Up to five English-language news results for a topic
+- Article extraction and summarization from a URL, with an OpenAI-backed or local fallback path
+- Daily or weekly reports delivered to the Discord channel where they were scheduled
+- Persistent schedules scoped to a Discord server
+- Bot uptime, latency, guild count, and upstream service status
+- Slash commands for all features and configurable prefix commands for weather, crypto, news, summaries, and status
+- Local and Docker-based deployment
 
 ## Architecture
 
-The project follows a **cog-based architecture** so each feature is isolated and easy to extend.
-
-```
-autobot_report/
-├── bot.py                 # Main discord.py client, cog loader, command sync
-├── config.py              # Environment-aware configuration
-├── database.py            # SQLite persistence layer for schedules & preferences
-├── http_client.py         # Shared aiohttp session and safe fetch helpers
-├── scheduler.py           # APScheduler manager for recurring reports
-├── report_engine.py       # Builds formatted reports for scheduled jobs
-├── cogs/                  # Discord command groups (one per feature)
-│   ├── weather.py
-│   ├── crypto.py
-│   ├── news.py
-│   ├── summarize.py
-│   ├── schedule.py
-│   └── status.py
-└── services/              # API integrations and business logic
-    ├── weather.py         # OpenWeatherMap
-    ├── crypto.py          # CoinGecko
-    ├── news.py            # NewsAPI
-    ├── summarizer.py      # OpenAI + fallback
-    └── status.py          # Health checks
+```text
+Discord
+  |
+  v
+Command cogs (autobot_report/cogs/)
+  |                  |
+  v                  v
+Service layer     SchedulerManager
+  |                  |
+  v                  v
+External APIs     ReportEngine ----> Discord channel
+                     |
+                     v
+                  SQLite
 ```
 
-### How it works
+`AutoBotReport` initializes the SQLite database, loads each cog, and synchronizes application commands. The cogs call focused service classes through a shared `aiohttp` session. `SchedulerManager` registers persisted daily or weekly jobs and uses `ReportEngine` to build their messages.
 
-1. `AutoBotReport` loads every cog from `autobot_report/cogs/` during `setup_hook()`.
-2. Slash commands are synced to test guilds (if configured) or globally.
-3. On `on_ready`, the `SchedulerManager` starts and restores persisted schedules from SQLite.
-4. Each scheduled job dispatches a report built by `ReportEngine`, which reuses the service layer.
-5. The shared `HTTPClient` provides a single `aiohttp.ClientSession` with timeout and user-agent handling.
-
----
-
-## Setup
+## Installation
 
 ### Prerequisites
 
-- Python 3.9+
-- A Discord bot token ([Discord Developer Portal](https://discord.com/developers/applications))
-- (Optional) API keys:
-  - [OpenWeatherMap](https://openweathermap.org/api) — for `/weather`
-  - [NewsAPI](https://newsapi.org/) — for `/news`
-  - [OpenAI](https://platform.openai.com/) — for AI-powered `/summarize`
+- Python 3.9 or later
+- A Discord application and bot token
+- An OpenWeatherMap API key for weather reports
+- A NewsAPI key for news reports
+- An OpenAI API key for model-generated summaries; without one, summaries use the built-in fallback
+
+CoinGecko does not require an API key in this project.
 
 ### Local installation
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/trac3r00/autobot-report.git
 cd autobot-report
 
-# 2. Create a virtual environment
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+source .venv/bin/activate
+python -m pip install -e .
 
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Configure environment variables
 cp .env.example .env
-# Edit .env and fill in your tokens/keys
+# Edit .env and set DISCORD_BOT_TOKEN and any feature-specific API keys.
 
-# 5. Run the bot
-python -m autobot_report.bot
-# Or use the convenience script:
-# ./run.sh
+autobot-report
 ```
 
-### Environment variables
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`. The bot can also be started with `python -m autobot_report.bot` or, on Unix-like systems, `./run.sh`.
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DISCORD_BOT_TOKEN` | **Yes** | Your Discord bot token. |
-| `COMMAND_PREFIX` | No | Prefix for text commands. Default: `!` |
-| `BOT_ACTIVITY` | No | Status activity text. Default: `/weather, /crypto, /news, /summarize` |
-| `OPENWEATHERMAP_API_KEY` | No | OpenWeatherMap API key. |
-| `NEWS_API_KEY` | No | NewsAPI key. |
-| `OPENAI_API_KEY` | No | OpenAI API key for `/summarize`. |
-| `TEST_GUILD_IDS` | No | Comma-separated guild IDs for fast command sync during development. |
-| `DATABASE_PATH` | No | SQLite path. Default: `./data/autobot_report.db` |
-| `HTTP_TIMEOUT` | No | Request timeout in seconds. Default: `10` |
-| `LOG_LEVEL` | No | Logging level. Default: `INFO` |
+Prefix commands require Discord's Message Content intent. The bot requests this intent in code; it must also be enabled for the application in the Discord Developer Portal.
 
-### Running tests
+## Configuration
+
+Configuration is loaded from environment variables. `python-dotenv` loads values from a `.env` file in the working directory, and [`.env.example`](.env.example) provides a template.
+
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `DISCORD_BOT_TOKEN` | Yes | None | Token used to connect the bot to Discord. Startup fails if it is unset. |
+| `OPENWEATHERMAP_API_KEY` | For weather | None | Enables `/weather`, `!weather`, and scheduled weather reports. |
+| `NEWS_API_KEY` | For news | None | Enables `/news`, `!news`, and scheduled news reports. |
+| `OPENAI_API_KEY` | No | None | Enables OpenAI summaries. If omitted or the OpenAI request fails, the local fallback is used. |
+| `TEST_GUILD_IDS` | No | Empty | Comma-separated Discord guild IDs for guild-scoped command synchronization. Without it, commands are synchronized globally. |
+| `COMMAND_PREFIX` | No | `!` | Prefix used by text commands. |
+| `BOT_ACTIVITY` | No | `/weather, /crypto, /news, /summarize` | Activity text displayed for the bot. |
+| `DATABASE_PATH` | No | `./data/autobot_report.db` | SQLite database file. Its parent directory is created automatically. |
+| `HTTP_TIMEOUT` | No | `10` | Total timeout, in seconds, for shared HTTP requests. Invalid integer values fall back to `10`. |
+| `LOG_LEVEL` | No | `INFO` | Python logging level. |
+
+Do not commit `.env`; it is excluded by the repository's `.gitignore`.
+
+## Usage
+
+### Slash commands
+
+| Command | Parameters | Behavior |
+| --- | --- | --- |
+| `/weather` | `city` | Gets current weather for a city. |
+| `/crypto` | `symbol` | Gets CoinGecko market data for a ticker or CoinGecko coin ID. Common tickers such as `BTC`, `ETH`, and `SOL` are mapped automatically. |
+| `/news` | `topic` | Gets up to five relevant English-language articles. |
+| `/summarize` | `url` | Fetches an HTML page and returns a short summary. |
+| `/schedule` | `report_type`, `payload`, `frequency` | Creates a recurring report in the current server channel. |
+| `/schedules` | None | Lists recurring reports for the current server. |
+| `/unschedule` | `schedule_id` | Removes a schedule from the current server. |
+| `/status` | None | Shows bot and upstream service status. |
+
+`/schedule` supports `weather`, `crypto`, `news`, and `summary` report types. The payload is respectively a city, cryptocurrency symbol or coin ID, news topic, or URL. Daily reports run at 09:00 UTC; weekly reports run at 09:00 UTC on Monday.
+
+Example values in Discord's slash-command interface:
+
+```text
+/weather city:London
+/crypto symbol:BTC
+/news topic:artificial intelligence
+/summarize url:https://example.com/article
+/schedule report_type:Weather payload:London frequency:Daily
+```
+
+### Prefix commands
+
+The following text commands use `COMMAND_PREFIX`, which defaults to `!`:
+
+```text
+!weather London
+!crypto BTC
+!news artificial intelligence
+!summarize https://example.com/article
+!status
+```
+
+Scheduling commands are available only as slash commands.
+
+## Docker
+
+Create `.env` from the provided template, then build and start the service:
 
 ```bash
-python -m pytest -q
-```
-
-The project includes 33 tests covering configuration, database, HTTP client, services, cogs, scheduler, status, and summarizer logic.
-
----
-
-## Slash Commands
-
-| Command | Description | Parameters | API Key Required |
-|---------|-------------|------------|------------------|
-| `/weather <city>` | Current weather for a city. | `city` — e.g. `London`, `New York` | OpenWeatherMap |
-| `/crypto <symbol>` | Real-time crypto price and 24h change. | `symbol` — e.g. `BTC`, `ETH`, `solana` | None |
-| `/news <topic>` | Top 5 news headlines for a topic. | `topic` — e.g. `artificial intelligence`, `Tesla` | NewsAPI |
-| `/summarize <url>` | Summarize an article by URL. | `url` — article URL | OpenAI (recommended) |
-| `/schedule` | Create a recurring daily/weekly report in the current channel. | `report_type`, `payload`, `frequency` | Depends on report type |
-| `/schedules` | List recurring reports for this server. | — | — |
-| `/unschedule <id>` | Delete a recurring report by its ID. | `schedule_id` | — |
-| `/status` | Show bot health, uptime, and API status. | — | — |
-
-### Prefix command equivalents
-
-All content commands also support the configured prefix (`!` by default):
-
-- `!weather <city>`
-- `!crypto <symbol>`
-- `!news <topic>`
-- `!summarize <url>`
-- `!status`
-
-### Scheduling reports
-
-Use `/schedule` to create a recurring report:
-
-```
-/schedule report_type: Weather payload: London frequency: Daily
-```
-
-The bot will post the report every day at 09:00 UTC in the channel where the command was run. Available report types are `Weather`, `Crypto`, `News`, and `Summary`. Frequencies are `Daily` and `Weekly` (Mondays at 09:00 UTC).
-
-List and remove schedules with `/schedules` and `/unschedule <id>`.
-
----
-
-## Docker Deployment
-
-### Build and run with Docker Compose
-
-```bash
-# 1. Make sure your .env file is populated
 cp .env.example .env
-# Edit .env
+# Edit .env before starting the container.
 
-# 2. Build and start the container
 docker compose up -d --build
-
-# 3. View logs
 docker compose logs -f autobot-report
+```
 
-# 4. Stop the bot
+Stop and remove the container with:
+
+```bash
 docker compose down
 ```
 
-### Manual Docker build
+The Compose configuration mounts `./data` at `/app/data`, preserving the default SQLite database across container replacements. The image runs the bot as the non-root `bot` user with UID 1000.
+
+## Development
+
+Install the project in editable mode with its test dependencies:
 
 ```bash
-docker build -t autobot-report:latest .
-docker run -d \
-  --name autobot-report \
-  --env-file .env \
-  -v ./data:/app/data \
-  --restart unless-stopped \
-  autobot-report:latest
+python -m pip install -e ".[dev]"
+python -m pytest -q
 ```
 
-### Notes
+Tests cover configuration, SQLite persistence, HTTP behavior, services, cogs, scheduling, status output, and summarization.
 
-- The SQLite database is stored in `./data` and mounted into the container so schedules persist across restarts.
-- The image runs as a non-root `bot` user (UID 1000) for security.
-- The `docker-compose.yml` includes a health check and log rotation.
+## Project structure
 
----
-
-## Contributing
-
-Contributions are welcome! Please follow the existing code style and keep the test suite green.
-
-1. Fork the repository and create a feature branch.
-2. Install development dependencies:
-   ```bash
-   pip install -e ".[dev]"
-   ```
-3. Add or update tests for any new behavior.
-4. Run the full test suite:
-   ```bash
-   python -m pytest -q
-   ```
-5. Submit a pull request with a clear description of the change.
-
-### Project guidelines
-
-- **Cogs**: Put new Discord commands in `autobot_report/cogs/`. Add a matching `setup` coroutine.
-- **Services**: Put API integrations in `autobot_report/services/`. Keep formatting separate from fetching.
-- **Tests**: Cover services, cogs, database, and scheduler logic in `tests/`.
-- **Configuration**: Add new environment variables to `config.py` and document them here.
-
----
+```text
+autobot_report/
+├── bot.py              # Bot lifecycle, cog loading, and command synchronization
+├── config.py           # Environment-variable configuration
+├── database.py         # SQLite schedules and user preferences
+├── http_client.py      # Shared asynchronous HTTP client
+├── report_engine.py    # Report generation for scheduled jobs
+├── scheduler.py        # APScheduler integration and Discord delivery
+├── cogs/               # Discord slash and prefix command handlers
+└── services/           # Weather, crypto, news, summary, and status services
+tests/                  # Pytest test suite
+```
 
 ## License
 
-This project is licensed under the MIT License.
+The project metadata declares this project under the MIT License.
 
----
+## Maintainer
 
-## Author
-
-**Minseo-Choi** — <rt.cms012@gmail.com>
+[Minseo Choi](https://github.com/Trac3r00)
